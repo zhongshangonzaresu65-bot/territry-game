@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TERRITORY — 陣取りバトル</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg:#080c14; --surface:#0e1520; --border:#1a2540;
+  --player:#22d3ee; --p2:#f472b6;
+  --neutral:#111827; --text:#e2e8f0; --muted:#475569;
+}
+body {
+  background:var(--bg); color:var(--text);
+  font-family:'Segoe UI',system-ui,sans-serif;
+  min-height:100vh; display:flex; flex-direction:column;
+  align-items:center; padding:10px 6px;
+  user-select:none; touch-action:manipulation; overflow-x:hidden;
+}
+.screen { display:none; flex-direction:column; align-items:center; width:100%; max-width:500px; }
+.screen.active { display:flex; }
+.game-title { font-size:2rem; font-weight:900; letter-spacing:6px; color:var(--player); text-shadow:0 0 30px #22d3ee55; }
+.game-sub   { font-size:.7rem; color:var(--muted); letter-spacing:3px; margin-bottom:4px; }
+.section-label { font-size:.6rem; letter-spacing:3px; color:var(--muted); text-transform:uppercase; align-self:flex-start; padding-left:2px; margin-top:4px; }
+
+/* SELECT */
+#select-screen { gap:12px; padding-top:20px; }
+.row-btns { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.sel-btn {
+  padding:10px 16px; border-radius:12px;
+  border:2px solid var(--border); background:var(--surface);
+  color:var(--muted); font-size:.78rem; font-weight:700;
+  cursor:pointer; text-align:center; transition:.15s; min-width:90px;
+}
+.sel-btn .btn-icon { font-size:1.4rem; display:block; margin-bottom:3px; }
+.sel-btn.selected { border-color:var(--player); color:var(--player); background:#0e1f2a; }
+.ai-cards { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.ai-card {
+  width:118px; background:var(--surface);
+  border:2px solid var(--border); border-radius:12px;
+  padding:12px 8px 10px; cursor:pointer;
+  transition:border-color .2s, transform .15s, box-shadow .2s; text-align:center;
+}
+.ai-card:hover { transform:translateY(-2px); }
+.ai-card.selected { transform:translateY(-2px); }
+.ai-icon { font-size:1.6rem; margin-bottom:4px; }
+.ai-name { font-size:.8rem; font-weight:800; margin-bottom:2px; }
+.ai-diff { font-size:.58rem; color:var(--muted); margin-bottom:2px; }
+.ai-desc { font-size:.6rem; color:var(--muted); line-height:1.35; }
+.start-btn {
+  padding:13px 50px; border-radius:50px; border:none;
+  background:linear-gradient(135deg,#0ea5e9,#22d3ee);
+  color:#000; font-size:1rem; font-weight:900; letter-spacing:2px;
+  cursor:pointer; box-shadow:0 4px 24px #22d3ee44; transition:transform .1s; margin-top:6px;
+}
+.start-btn:active { transform:scale(.96); }
+.legend {
+  display:flex; gap:8px; flex-wrap:wrap; justify-content:center;
+  font-size:.57rem; color:var(--muted); letter-spacing:1px;
+}
+.legend-item { display:flex; align-items:center; gap:3px; }
+.legend-dot { width:10px; height:10px; border-radius:2px; border:1px solid; display:flex; align-items:center; justify-content:center; font-size:.55rem; }
+
+/* GAME SCREEN */
+#game-screen { gap:7px; }
+.top-bar { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.score-row { display:flex; gap:14px; align-items:center; }
+.score-box { text-align:center; }
+.score-box .lbl { font-size:.5rem; letter-spacing:2px; color:var(--muted); }
+.score-box .val { font-size:1.25rem; font-weight:900; line-height:1; }
+.score-box.player .val { color:var(--player); }
+.score-box.p2     .val { color:var(--p2); }
+.score-box.ai     .val { color:var(--muted); }
+.score-divider { font-size:.9rem; color:var(--border); }
+.territory-bar-wrap { flex:1; background:var(--surface); border-radius:99px; height:16px; border:1px solid var(--border); overflow:hidden; display:flex; }
+.territory-bar-p  { background:var(--player); height:100%; transition:width .4s; }
+.territory-bar-p2 { background:var(--p2);     height:100%; transition:width .4s; }
+.territory-bar-a  { background:var(--muted);  height:100%; transition:width .4s; }
+.diag-row { display:flex; gap:16px; align-items:center; font-size:.62rem; color:var(--muted); letter-spacing:1px; }
+.diag-box { display:flex; align-items:center; gap:4px; }
+.diag-val { font-size:.95rem; font-weight:900; }
+.diag-box.p  .diag-val { color:var(--player); }
+.diag-box.p2 .diag-val { color:var(--p2); }
+.diag-box.ai .diag-val { color:#fb923c; }
+.diag-box.depleted .diag-val { color:var(--muted); }
+
+/* 2D BOARD */
+#board { display:grid; gap:2px; background:var(--surface); padding:6px; border-radius:14px; border:2px solid var(--border); box-shadow:0 0 40px #22d3ee18; }
+.cell {
+  border-radius:5px; background:var(--neutral); border:1px solid #1a2540;
+  cursor:pointer; transition:background .12s, transform .1s;
+  display:flex; align-items:center; justify-content:center; font-size:.85rem; line-height:1;
+}
+.cell:hover:not(.wall):not(.player):not(.p2):not(.ai) { transform:scale(1.1); z-index:2; filter:brightness(1.5); }
+.cell.player { background:var(--player); border-color:transparent; box-shadow:inset 0 2px 0 rgba(255,255,255,.25); cursor:default; }
+.cell.p2     { background:var(--p2);     border-color:transparent; box-shadow:inset 0 2px 0 rgba(255,255,255,.2);  cursor:default; }
+.cell.ai     { border-color:transparent; box-shadow:inset 0 2px 0 rgba(255,255,255,.15); cursor:default; }
+.cell.player:hover,.cell.p2:hover,.cell.ai:hover { transform:none; }
+.cell.wall   { background:#1e293b; border-color:#334155; cursor:not-allowed; }
+.cell.bonus-double { background:#1a2a1a; border-color:#22c55e; }
+.cell.bonus-diag   { background:#1a1a2a; border-color:#8b5cf6; }
+.cell.bonus-bomb   { background:#2a1a1a; border-color:#ef4444; }
+.cell.bonus-freeze { background:#1a2535; border-color:#38bdf8; }
+.cell.can-move      { box-shadow:0 0 0 2px rgba(34,211,238,.5); }
+.cell.can-move-diag { box-shadow:0 0 0 2px rgba(139,92,246,.5); }
+.cell.flash { animation:cellFlash .3s ease-out; }
+@keyframes cellFlash { 0%{transform:scale(1.3);filter:brightness(2.5)} 100%{transform:scale(1);filter:brightness(1)} }
+
+/* 3D CANVAS */
+#canvas-3d { border-radius:14px; border:2px solid var(--border); box-shadow:0 0 40px #22d3ee18; touch-action:none; cursor:grab; }
+#canvas-3d:active { cursor:grabbing; }
+.hint-3d { font-size:.62rem; color:var(--muted); letter-spacing:1px; }
+
+/* BOTTOM CONTROLS */
+.bottom-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; }
+.pass-btn {
+  padding:8px 22px; border-radius:50px;
+  border:2px solid var(--border); background:var(--surface);
+  color:var(--muted); font-size:.78rem; font-weight:700;
+  cursor:pointer; transition:.15s; letter-spacing:1px;
+}
+.pass-btn:hover { border-color:#94a3b8; color:#94a3b8; }
+.pass-btn:active { transform:scale(.95); }
+.turn-indicator { display:flex; align-items:center; gap:6px; font-size:.68rem; font-weight:700; letter-spacing:1px; }
+.turn-dot { width:8px; height:8px; border-radius:50%; animation:pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.status-bar { font-size:.62rem; letter-spacing:2px; color:var(--muted); text-transform:uppercase; min-height:14px; text-align:center; }
+
+/* TOAST */
+#toast {
+  position:fixed; top:14px; left:50%; transform:translateX(-50%);
+  background:#1e293b; border:1px solid var(--border);
+  color:var(--text); padding:7px 18px; border-radius:99px;
+  font-size:.78rem; font-weight:700; letter-spacing:1px;
+  pointer-events:none; opacity:0; z-index:999; transition:opacity .2s;
+}
+#toast.show { opacity:1; }
+
+/* RESULT */
+#result-screen { gap:20px; padding-top:40px; }
+.result-title { font-size:2.8rem; font-weight:900; }
+.result-title.win  { color:var(--player); text-shadow:0 0 30px #22d3ee88; }
+.result-title.lose { color:#f43f5e; }
+.result-title.draw { color:#eab308; }
+.result-score { font-size:1rem; color:var(--muted); text-align:center; line-height:1.9; }
+.result-score span { color:var(--text); font-weight:700; }
+.btn-row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.btn-secondary {
+  padding:11px 26px; border-radius:50px; border:2px solid var(--border);
+  background:transparent; color:var(--text); font-size:.86rem; font-weight:700;
+  cursor:pointer; transition:.15s;
+}
+.btn-secondary:hover { border-color:var(--player); color:var(--player); }
+</style>
+</head>
+<body>
+
+<!-- SELECT SCREEN -->
+<div class="screen active" id="select-screen">
+  <div class="game-title">TERRITORY</div>
+  <div class="game-sub">陣取りバトル</div>
+
+  <div class="section-label">対戦モード</div>
+  <div class="row-btns">
+    <div class="sel-btn selected" data-mode="ai" onclick="selectMode('ai',this)"><span class="btn-icon">🤖</span>vsAI</div>
+    <div class="sel-btn" data-mode="friend" onclick="selectMode('friend',this)"><span class="btn-icon">👥</span>フレンド<br><small style="font-size:.58rem">同端末</small></div>
+  </div>
+
+  <div class="section-label">ゲームルール</div>
+  <div class="row-btns">
+    <div class="sel-btn selected" data-rule="standard" onclick="selectRule('standard',this)"><span class="btn-icon">🗾</span>通常陣取り</div>
+    <div class="sel-btn" data-rule="surround" onclick="selectRule('surround',this)"><span class="btn-icon">⭕</span>囲み取り</div>
+    <div class="sel-btn" data-rule="reversi" onclick="selectRule('reversi',this)"><span class="btn-icon">🔄</span>リバーシ</div>
+  </div>
+
+  <div class="section-label">ビュー</div>
+  <div class="row-btns">
+    <div class="sel-btn selected" data-view="2d" onclick="selectView('2d',this)"><span class="btn-icon">⬜</span>2D</div>
+    <div class="sel-btn" data-view="3d" onclick="selectView('3d',this)"><span class="btn-icon">🎲</span>3D キューブ</div>
+  </div>
+
+  <div class="section-label" id="ai-label">敵AIを選べ</div>
+  <div class="ai-cards" id="ai-cards">
+    <div class="ai-card" data-ai="berserker" onclick="selectAI('berserker',this)">
+      <div class="ai-icon">🔥</div><div class="ai-name" style="color:#f97316">BERSERKER</div>
+      <div class="ai-diff">★★☆☆☆</div><div class="ai-desc">突撃特化。読みやすいが速い。</div>
+    </div>
+    <div class="ai-card" data-ai="fortress" onclick="selectAI('fortress',this)">
+      <div class="ai-icon">🏰</div><div class="ai-name" style="color:#a78bfa">FORTRESS</div>
+      <div class="ai-diff">★★★☆☆</div><div class="ai-desc">陣地を固めてじわじわ拡大。</div>
+    </div>
+    <div class="ai-card" data-ai="phantom" onclick="selectAI('phantom',this)">
+      <div class="ai-icon">👻</div><div class="ai-name" style="color:#67e8f9">PHANTOM</div>
+      <div class="ai-diff">★★★★☆</div><div class="ai-desc">30%ランダム奇襲で定石崩し。</div>
+    </div>
+    <div class="ai-card" data-ai="conqueror" onclick="selectAI('conqueror',this)">
+      <div class="ai-icon">👑</div><div class="ai-name" style="color:#fbbf24">CONQUEROR</div>
+      <div class="ai-diff">★★★★★</div><div class="ai-desc">深読み最強。盤面全体を最適化。</div>
+    </div>
+    <div class="ai-card" data-ai="trickster" onclick="selectAI('trickster',this)">
+      <div class="ai-icon">🎭</div><div class="ai-name" style="color:#f472b6">TRICKSTER</div>
+      <div class="ai-diff">★★★★★</div><div class="ai-desc">特殊マス最優先。罠で逆転狙い。</div>
+    </div>
+    <div class="ai-card" data-ai="shadow" onclick="selectAI('shadow',this)">
+      <div class="ai-icon">🌑</div><div class="ai-name" style="color:#94a3b8">SHADOW</div>
+      <div class="ai-diff">★★★★★</div><div class="ai-desc">ミラー戦略でプレイヤーを詰める。</div>
+    </div>
+  </div>
+
+  <div class="section-label">盤面サイズ</div>
+  <div class="row-btns">
+    <div class="sel-btn selected" data-size="6" onclick="selectSize(6,this)">6×6</div>
+    <div class="sel-btn" data-size="8" onclick="selectSize(8,this)">8×8</div>
+    <div class="sel-btn" data-size="10" onclick="selectSize(10,this)">10×10</div>
+  </div>
+
+  <button class="start-btn" onclick="startGame()">START →</button>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#1a2a1a;border-color:#22c55e">×2</div>得点2倍</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1a1a2a;border-color:#8b5cf6">↗</div>斜め+1</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#2a1a1a;border-color:#ef4444">💣</div>爆破</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1a2535;border-color:#38bdf8">❄</div>凍結</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1e293b;border-color:#334155">■</div>壁</div>
+  </div>
+</div>
+
+<!-- GAME SCREEN -->
+<div class="screen" id="game-screen">
+  <div class="top-bar">
+    <div class="score-row">
+      <div class="score-box player"><div class="lbl" id="p1-label">YOU</div><div class="val" id="p-score">0</div></div>
+      <div class="score-divider">—</div>
+      <div class="score-box ai" id="p2-score-box"><div class="lbl" id="p2-label">AI</div><div class="val" id="a-score">0</div></div>
+    </div>
+    <div style="flex:1">
+      <div class="territory-bar-wrap">
+        <div class="territory-bar-p"  id="bar-p"  style="width:50%"></div>
+        <div class="territory-bar-p2" id="bar-p2" style="width:0%;display:none"></div>
+        <div class="territory-bar-a"  id="bar-a"  style="width:50%"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="diag-row" id="diag-row">
+    <div class="diag-box p" id="diag-box-p">斜め残 <span class="diag-val" id="player-diag">2</span></div>
+    <div class="diag-box ai" id="diag-box-a">AI斜め残 <span class="diag-val" id="ai-diag">2</span></div>
+  </div>
+
+  <!-- 2D board -->
+  <div id="board-wrap-2d"><div id="board"></div></div>
+  <!-- 3D canvas -->
+  <canvas id="canvas-3d" style="display:none"></canvas>
+  <div class="hint-3d" id="hint-3d" style="display:none">ドラッグで回転 · タップでマスを選択</div>
+
+  <div class="bottom-controls">
+    <div class="turn-indicator" id="turn-indicator">
+      <div class="turn-dot" id="turn-dot" style="background:var(--player)"></div>
+      <span id="turn-info">あなたのターン</span>
+    </div>
+    <button class="pass-btn" id="pass-btn" onclick="doPass()">パス</button>
+  </div>
+  <div class="status-bar" id="status-bar"></div>
+</div>
+
+<!-- RESULT SCREEN -->
+<div class="screen" id="result-screen">
+  <div class="result-title" id="result-title">WIN</div>
+  <div class="result-score" id="result-score"></div>
+  <div class="btn-row">
+    <button class="btn-secondary" onclick="goSelect()">設定に戻る</button>
+    <button class="start-btn" onclick="startGame()">もう一度</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let GRID=6, gameMode='ai', gameRule='standard', gameView='2d', selectedAIType=null;
+let board=[], special=[], playerScore=0, aiScore=0, totalCells=0;
+let gameActive=false, playerTurn=true;
+let aiColor='#475569', playerDiag=2, aiDiag=2;
+let frozenTurns={1:0,2:0};
+let consecutivePasses=0;
+
+const SPECIAL={NONE:0,WALL:9,DOUBLE:1,DIAG:2,BOMB:3,FREEZE:4};
+const SPECIAL_EMOJI={1:'×2',2:'↗',3:'💣',4:'❄'};
+const SPECIAL_CLASS={1:'bonus-double',2:'bonus-diag',3:'bonus-bomb',4:'bonus-freeze'};
+const AI_CONFIG={
+  berserker:{color:'#f97316',icon:'🔥',depth:2},
+  fortress: {color:'#a78bfa',icon:'🏰',depth:4},
+  phantom:  {color:'#67e8f9',icon:'👻',depth:3},
+  conqueror:{color:'#fbbf24',icon:'👑',depth:6},
+  trickster:{color:'#f472b6',icon:'🎭',depth:4},
+  shadow:   {color:'#94a3b8',icon:'🌑',depth:4},
+};
+
+// ═══════════════════════════════════════════════════════
+// SELECT SCREEN
+// ═══════════════════════════════════════════════════════
+function selectMode(v,el){gameMode=v;selectBtn('data-mode',el);const s=gameMode==='friend';document.getElementById('ai-label').style.display=s?'none':'';document.getElementById('ai-cards').style.display=s?'none':'';}
+function selectRule(v,el){gameRule=v;selectBtn('data-rule',el);}
+function selectView(v,el){gameView=v;selectBtn('data-view',el);}
+function selectAI(v,el){selectedAIType=v;document.querySelectorAll('.ai-card').forEach(c=>c.classList.remove('selected'));el.classList.add('selected');el.style.borderColor=AI_CONFIG[v].color;el.style.boxShadow=`0 0 16px ${AI_CONFIG[v].color}44`;}
+function selectSize(n,el){GRID=n;selectBtn('data-size',el);}
+function selectBtn(attr,el){const v=el.dataset[attr.replace('data-','')];document.querySelectorAll(`[${attr}]`).forEach(b=>{if(b.dataset[attr.replace('data-','')]===v)b.classList.add('selected');else if(b.dataset[attr.replace('data-','')]!==undefined)b.classList.remove('selected');});}
+function goSelect(){showScreen('select-screen');if(animId){cancelAnimationFrame(animId);animId=null;}}
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+function startGame(){
+  if(gameMode==='ai'&&!selectedAIType){selectedAIType='conqueror';document.querySelector('[data-ai="conqueror"]').click();}
+  showScreen('game-screen');
+
+  aiColor = gameMode==='friend'?'var(--p2)':(AI_CONFIG[selectedAIType]?.color||'#475569');
+
+  // Labels
+  document.getElementById('p1-label').textContent = gameMode==='friend'?'P1':'YOU';
+  document.getElementById('p2-label').textContent = gameMode==='friend'?'P2':'AI';
+  document.getElementById('p2-score-box').className = gameMode==='friend'?'score-box p2':'score-box ai';
+  const barP2=document.getElementById('bar-p2');
+  const barA =document.getElementById('bar-a');
+  if(gameMode==='friend'){barP2.style.display='';barA.style.display='none';}
+  else{barP2.style.display='none';barA.style.display='';}
+
+  // Hide diag row for reversi
+  document.getElementById('diag-row').style.display = gameRule==='reversi'?'none':'';
+
+  board=Array.from({length:GRID},()=>Array(GRID).fill(0));
+  special=Array.from({length:GRID},()=>Array(GRID).fill(SPECIAL.NONE));
+  totalCells=GRID*GRID; playerScore=0; aiScore=0;
+  playerTurn=true; gameActive=true;
+  playerDiag=2; aiDiag=2; frozenTurns={1:0,2:0}; consecutivePasses=0;
+
+  if(gameRule==='reversi'){initReversi();}
+  else{placeWallsAndSpecials();seedCorners();}
+
+  if(gameView==='3d'){init3D();}
+  else{init2D();}
+
+  updateUI(); setStatus(''); setTurnInfo(1);
+}
+
+// ── Reversi init ──────────────────────────────────────
+function initReversi(){
+  const m=Math.floor(GRID/2);
+  board[m-1][m-1]=1; board[m][m]=1;
+  board[m-1][m]=2;   board[m][m-1]=2;
+  playerScore=2; aiScore=2;
+  totalCells=GRID*GRID;
+}
+
+// ── Standard init ─────────────────────────────────────
+function seedCorners(){
+  [[0,0],[0,1],[1,0]].filter(([r,c])=>special[r][c]===SPECIAL.NONE).forEach(([r,c])=>{board[r][c]=1;playerScore++;});
+  [[GRID-1,GRID-1],[GRID-1,GRID-2],[GRID-2,GRID-1]].filter(([r,c])=>r>=0&&c>=0&&special[r][c]===SPECIAL.NONE).forEach(([r,c])=>{board[r][c]=2;aiScore++;});
+}
+
+function placeWallsAndSpecials(){
+  const safe=new Set(['0,0','0,1','1,0',`${GRID-1},${GRID-1}`,`${GRID-1},${GRID-2}`,`${GRID-2},${GRID-1}`]);
+  const cands=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++)if(!safe.has(`${r},${c}`))cands.push([r,c]);
+  shuffle(cands);
+  const walls=Math.floor(GRID*GRID*0.07), specs=Math.floor(GRID*GRID*0.12);
+  const types=[SPECIAL.DOUBLE,SPECIAL.DIAG,SPECIAL.BOMB,SPECIAL.FREEZE];
+  cands.slice(0,walls+specs).forEach(([r,c],i)=>{
+    if(i<walls){special[r][c]=SPECIAL.WALL;board[r][c]=9;totalCells--;}
+    else special[r][c]=types[Math.floor(Math.random()*types.length)];
+  });
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+
+// ═══════════════════════════════════════════════════════
+// 2D BOARD
+// ═══════════════════════════════════════════════════════
+function init2D(){
+  document.getElementById('board-wrap-2d').style.display='';
+  document.getElementById('canvas-3d').style.display='none';
+  document.getElementById('hint-3d').style.display='none';
+  if(animId){cancelAnimationFrame(animId);animId=null;}
+  buildBoardDOM(); renderBoard();
+}
+
+function buildBoardDOM(){
+  const el=document.getElementById('board');
+  const cs=Math.min(Math.floor((Math.min(window.innerWidth,480)-28)/GRID),54);
+  el.style.gridTemplateColumns=`repeat(${GRID},${cs}px)`;
+  el.innerHTML='';
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    const cell=document.createElement('div');
+    cell.className='cell'; cell.style.width=cell.style.height=cs+'px';
+    cell.dataset.r=r; cell.dataset.c=c;
+    cell.addEventListener('click',()=>humanClick(r,c));
+    el.appendChild(cell);
+  }
+}
+
+function renderBoard(){
+  const owner=playerTurn?1:2;
+  const diagL=playerTurn?playerDiag:aiDiag;
+  const vStr=new Set(), vDiag=new Set();
+  if(gameActive&&(playerTurn||gameMode==='friend')){
+    getValidMoves(board,owner,diagL,gameRule).forEach(([r,c])=>{
+      if(isStraightAdj(r,c,owner))vStr.add(`${r},${c}`);else vDiag.add(`${r},${c}`);
+    });
+  }
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    const cell=document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+    if(!cell)continue;
+    const v=board[r][c],sp=special[r][c];
+    let cls='cell';
+    if(v===9)cls+=' wall';
+    else if(v===1)cls+=' player';
+    else if(v===2)cls+=(gameMode==='friend'?' p2':' ai');
+    else if(sp>0&&sp<9)cls+=' '+SPECIAL_CLASS[sp];
+    if(v===0&&vStr.has(`${r},${c}`))cls+=' can-move';
+    else if(v===0&&vDiag.has(`${r},${c}`))cls+=' can-move-diag';
+    cell.className=cls;
+    if(v===2)cell.style.background=(gameMode==='friend')?'var(--p2)':aiColor; else cell.style.background='';
+    cell.textContent=v===9?'■':(v===0&&sp>0?SPECIAL_EMOJI[sp]:'');
+  }
+}
+
+function flashCell(r,c){
+  const cell=document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  if(!cell)return; cell.classList.remove('flash'); void cell.offsetWidth; cell.classList.add('flash');
+}
+
+// ═══════════════════════════════════════════════════════
+// 3D CUBE (Three.js–free, raw WebGL-free: Canvas 2D projection)
+// ═══════════════════════════════════════════════════════
+let animId=null, rotX=0.45, rotY=0.55, dragging3d=false, lastMouse={x:0,y:0};
+let selected3dFace=null, selected3dR=null, selected3dC=null;
+let faces3d=[];
+
+function init3D(){
+  document.getElementById('board-wrap-2d').style.display='none';
+  const cnv=document.getElementById('canvas-3d');
+  const hint=document.getElementById('hint-3d');
+  cnv.style.display=''; hint.style.display='';
+  const sz=Math.min(window.innerWidth-24,460);
+  cnv.width=sz; cnv.height=sz;
+
+  // Build face data: 6 faces of a cube, each face has GRID×GRID cells
+  // Faces: 0=front,1=back,2=left,3=right,4=top,5=bottom
+  faces3d=Array.from({length:6},()=>({board:board,special:special}));
+  // Each face shares the same board for simplicity (only front face is interactive)
+
+  cnv.addEventListener('mousedown',on3dDown);
+  cnv.addEventListener('mousemove',on3dMove);
+  cnv.addEventListener('mouseup',  on3dUp);
+  cnv.addEventListener('touchstart',on3dTouchStart,{passive:false});
+  cnv.addEventListener('touchmove', on3dTouchMove, {passive:false});
+  cnv.addEventListener('touchend',  on3dTouchEnd,  {passive:false});
+  cnv.addEventListener('click',on3dClick);
+
+  if(animId)cancelAnimationFrame(animId);
+  render3D();
+}
+
+// 3D drag
+function on3dDown(e){dragging3d=true;lastMouse={x:e.clientX,y:e.clientY};}
+function on3dMove(e){
+  if(!dragging3d)return;
+  const dx=e.clientX-lastMouse.x, dy=e.clientY-lastMouse.y;
+  rotY+=dx*0.012; rotX-=dy*0.012;
+  rotX=Math.max(-1.4,Math.min(1.4,rotX));
+  lastMouse={x:e.clientX,y:e.clientY};
+}
+function on3dUp(){dragging3d=false;}
+function on3dTouchStart(e){e.preventDefault();const t=e.touches[0];dragging3d=true;lastMouse={x:t.clientX,y:t.clientY};}
+function on3dTouchMove(e){e.preventDefault();if(!dragging3d)return;const t=e.touches[0];const dx=t.clientX-lastMouse.x,dy=t.clientY-lastMouse.y;rotY+=dx*0.012;rotX-=dy*0.012;rotX=Math.max(-1.4,Math.min(1.4,rotX));lastMouse={x:t.clientX,y:t.clientY};}
+function on3dTouchEnd(e){dragging3d=false;}
+
+function on3dClick(e){
+  if(!gameActive||(!playerTurn&&gameMode==='ai'))return;
+  const cnv=document.getElementById('canvas-3d');
+  const rect=cnv.getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  const hit=hitTest3D(mx,my,cnv.width,cnv.height);
+  if(hit){humanClick(hit.r,hit.c);}
+}
+
+// ── 3D rendering (isometric cube projection) ──────────
+function render3D(){
+  const cnv=document.getElementById('canvas-3d');
+  if(!cnv||cnv.style.display==='none'){animId=null;return;}
+  const ctx=cnv.getContext('2d');
+  const W=cnv.width,H=cnv.height;
+  ctx.clearRect(0,0,W,H);
+  draw3DCube(ctx,W,H);
+  animId=requestAnimationFrame(render3D);
+}
+
+function draw3DCube(ctx,W,H){
+  const cx=W/2, cy=H/2;
+  const size=Math.min(W,H)*0.36;
+  const cs=size/GRID; // cell size in 3D face
+
+  // Rotation matrices
+  const cosX=Math.cos(rotX),sinX=Math.sin(rotX);
+  const cosY=Math.cos(rotY),sinY=Math.sin(rotY);
+
+  function rotVec([x,y,z]){
+    // Y rotation
+    let x2=x*cosY+z*sinY, z2=-x*sinY+z*cosY, y2=y;
+    // X rotation
+    let y3=y2*cosX-z2*sinX, z3=y2*sinX+z2*cosX;
+    return [x2,y3,z3];
+  }
+  function proj([x,y,z]){
+    const fov=2.5; // perspective factor
+    const scale=fov/(fov+z/size);
+    return [cx+x*scale, cy+y*scale];
+  }
+
+  // 6 cube faces: vertices in local coords (normalised -1..1)
+  const s=size;
+  const cubeFaces=[
+    {id:'front', verts:[[-s,-s,s],[s,-s,s],[s,s,s],[-s,s,s]],           norm:[0,0,1]},
+    {id:'back',  verts:[[s,-s,-s],[-s,-s,-s],[-s,s,-s],[s,s,-s]],        norm:[0,0,-1]},
+    {id:'right', verts:[[s,-s,s],[s,-s,-s],[s,s,-s],[s,s,s]],            norm:[1,0,0]},
+    {id:'left',  verts:[[-s,-s,-s],[-s,-s,s],[-s,s,s],[-s,s,-s]],        norm:[-1,0,0]},
+    {id:'top',   verts:[[-s,-s,-s],[s,-s,-s],[s,-s,s],[-s,-s,s]],        norm:[0,-1,0]},
+    {id:'bottom',verts:[[-s,s,s],[s,s,s],[s,s,-s],[-s,s,-s]],            norm:[0,1,0]},
+  ];
+
+  // Sort faces by depth (painter's algorithm)
+  const sortedFaces=cubeFaces.map(f=>{
+    const rn=rotVec(f.norm);
+    const depth=rn[2];
+    return {...f,depth,rotNorm:rn};
+  }).sort((a,b)=>a.depth-b.depth);
+
+  // Draw each visible face
+  sortedFaces.forEach(f=>{
+    if(f.rotNorm[2]<-0.05)return; // back-face cull
+    const isInteractive=(f.id==='front'); // only front face for game play
+    drawCubeFace(ctx,f,s,rotVec,proj,cs,isInteractive);
+  });
+}
+
+function drawCubeFace(ctx,face,s,rotVec,proj,cs,interactive){
+  const [v0,v1,v2,v3]=face.verts.map(v=>proj(rotVec(v)));
+  // Clip check (very simple: skip if degenerate)
+  const area=(v1[0]-v0[0])*(v2[1]-v0[1])-(v2[0]-v0[0])*(v1[1]-v0[1]);
+  if(Math.abs(area)<1)return;
+
+  // Draw grid cells on this face
+  for(let r=0;r<GRID;r++){
+    for(let c=0;c<GRID;c++){
+      // Bilinear interpolation of cell corners within face quad
+      const u0=c/GRID, u1=(c+1)/GRID;
+      const t0=r/GRID, t1=(r+1)/GRID;
+
+      const p=([ax,ay],[bx,by],[cx2,cy2],[dx,dy],u,t)=>[
+        ax*(1-u)*(1-t)+bx*u*(1-t)+dx*(1-u)*t+cx2*u*t,
+        ay*(1-u)*(1-t)+by*u*(1-t)+dy*(1-u)*t+cy2*u*t
+      ];
+
+      const tl=p(v0,v1,v2,v3,u0,t0);
+      const tr=p(v0,v1,v2,v3,u1,t0);
+      const br=p(v0,v1,v2,v3,u1,t1);
+      const bl=p(v0,v1,v2,v3,u0,t1);
+
+      const v=interactive?board[r][c]:0;
+      const sp=interactive?special[r][c]:SPECIAL.NONE;
+
+      let fill='#111827', stroke='#1a2540';
+      if(v===9){fill='#1e293b';stroke='#334155';}
+      else if(v===1){fill='#22d3ee';stroke='#22d3ee';}
+      else if(v===2){fill=gameMode==='friend'?'#f472b6':(AI_CONFIG[selectedAIType]?.color||'#475569');stroke=fill;}
+      else if(sp===SPECIAL.DOUBLE){fill='#1a2a1a';stroke='#22c55e';}
+      else if(sp===SPECIAL.DIAG) {fill='#1a1a2a';stroke='#8b5cf6';}
+      else if(sp===SPECIAL.BOMB) {fill='#2a1a1a';stroke='#ef4444';}
+      else if(sp===SPECIAL.FREEZE){fill='#1a2535';stroke='#38bdf8';}
+
+      // Hover / selected highlight
+      if(interactive&&selected3dR===r&&selected3dC===c){fill='rgba(34,211,238,0.5)';}
+
+      ctx.beginPath();
+      ctx.moveTo(tl[0],tl[1]);ctx.lineTo(tr[0],tr[1]);ctx.lineTo(br[0],br[1]);ctx.lineTo(bl[0],bl[1]);ctx.closePath();
+      ctx.fillStyle=fill; ctx.fill();
+      ctx.strokeStyle=stroke; ctx.lineWidth=1; ctx.stroke();
+
+      // Emoji label
+      let emoji='';
+      if(v===9)emoji='■';
+      else if(v===0&&sp>0)emoji=SPECIAL_EMOJI[sp];
+      if(emoji){
+        const mcx=(tl[0]+tr[0]+br[0]+bl[0])/4;
+        const mcy=(tl[1]+tr[1]+br[1]+bl[1])/4;
+        const fs=Math.max(7,cs*0.45);
+        ctx.font=`${fs}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillStyle='#fff';ctx.fillText(emoji,mcx,mcy);
+      }
+    }
+  }
+  // Face border
+  ctx.beginPath();
+  ctx.moveTo(v0[0],v0[1]);ctx.lineTo(v1[0],v1[1]);ctx.lineTo(v2[0],v2[1]);ctx.lineTo(v3[0],v3[1]);ctx.closePath();
+  ctx.strokeStyle='#2a3a5a';ctx.lineWidth=2;ctx.stroke();
+}
+
+// Hit test: find which board cell was clicked on front face
+function hitTest3D(mx,my,W,H){
+  const cx=W/2,cy=H/2,s=Math.min(W,H)*0.36;
+  const cosX=Math.cos(rotX),sinX=Math.sin(rotX);
+  const cosY=Math.cos(rotY),sinY=Math.sin(rotY);
+  function rotVec([x,y,z]){let x2=x*cosY+z*sinY,z2=-x*sinY+z*cosY,y2=y;let y3=y2*cosX-z2*sinX,z3=y2*sinX+z2*cosX;return[x2,y3,z3];}
+  function proj([x,y,z]){const fov=2.5,scale=fov/(fov+z/s);return[cx+x*scale,cy+y*scale];}
+  const frontVerts=[[-s,-s,s],[s,-s,s],[s,s,s],[-s,s,s]].map(v=>proj(rotVec(v)));
+  const [v0,v1,v2,v3]=frontVerts;
+  // Check normal
+  const rn=rotVec([0,0,1]);
+  if(rn[2]<0.05)return null;
+  // Inverse bilinear
+  function ptInQuad(px,py){
+    const e1x=v1[0]-v0[0],e1y=v1[1]-v0[1];
+    const e2x=v3[0]-v0[0],e2y=v3[1]-v0[1];
+    const dx=px-v0[0],dy=py-v0[1];
+    const cross=(a,b,c,d)=>a*d-b*c;
+    const a=cross(e1x,e1y,e2x,e2y);
+    const b=cross(dx,dy,e2x,e2y)-a;
+    const cc=cross(e1x,e1y,dx,dy);
+    let u,t;
+    if(Math.abs(a)<0.001){u=dx/e1x||0;t=dy/e2y||0;}
+    else{
+      const disc=b*b+4*a*cc;
+      if(disc<0)return null;
+      t=(-b-Math.sqrt(disc))/(2*a);
+      const denom=(e1x+t*(v2[0]-v1[0]-v3[0]+v0[0]));
+      u=Math.abs(denom)>0.001?(dx-t*e2x)/denom:0;
+    }
+    if(u<0||u>1||t<0||t>1)return null;
+    return{u,t};
+  }
+  const hit=ptInQuad(mx,my);
+  if(!hit)return null;
+  const c=Math.floor(hit.u*GRID),r=Math.floor(hit.t*GRID);
+  if(r<0||r>=GRID||c<0||c>=GRID)return null;
+  return{r,c};
+}
+
+// ═══════════════════════════════════════════════════════
+// GAME LOGIC
+// ═══════════════════════════════════════════════════════
+function humanClick(r,c){
+  if(!gameActive)return;
+  if(gameMode==='ai'&&!playerTurn)return;
+  const owner=playerTurn?1:2;
+  if(board[r][c]!==0)return;
+  const diagLeft=owner===1?playerDiag:aiDiag;
+  const valid=getValidMoves(board,owner,diagLeft,gameRule);
+  if(!valid.some(([vr,vc])=>vr===r&&vc===c)){showToast('そこには置けません');return;}
+  const diag=isDiagonalMove(r,c,owner);
+  doPlace(r,c,owner,diag);
+  consecutivePasses=0;
+  afterMove();
+}
+
+function doPass(){
+  if(!gameActive)return;
+  if(gameMode==='ai'&&!playerTurn)return;
+  consecutivePasses++;
+  const owner=playerTurn?1:2;
+  showToast(owner===1?'パスしました':(gameMode==='friend'?'P2パス':'AIパス'));
+  if(consecutivePasses>=2){endGame();return;}
+  afterMove();
+}
+
+function afterMove(){
+  if(gameView==='2d')renderBoard(); else{/* 3D redraws via rAF */}
+  updateUI();
+  if(checkEnd())return;
+  if(gameMode==='friend'){
+    playerTurn=!playerTurn;
+    setTurnInfo(playerTurn?1:2);
+    if(gameView==='2d')renderBoard();
+  } else {
+    playerTurn=false; setTurnInfo(2);
+    if(gameView==='2d')renderBoard();
+    setTimeout(aiTurn,550+Math.random()*350);
+  }
+}
+
+function doPlace(r,c,owner,usedDiag){
+  board[r][c]=owner;
+  if(usedDiag){if(owner===1)playerDiag=Math.max(0,playerDiag-1);else aiDiag=Math.max(0,aiDiag-1);}
+  let pts=1;
+  const sp=special[r][c]; special[r][c]=SPECIAL.NONE;
+  if(sp===SPECIAL.DOUBLE){pts=2;showToast('×2 ダブルスコア！🎯');}
+  else if(sp===SPECIAL.DIAG){if(owner===1)playerDiag++;else aiDiag++;showToast('↗ 斜め+1！✨');}
+  else if(sp===SPECIAL.BOMB){triggerBomb(r,c,owner);pts=1;}
+  else if(sp===SPECIAL.FREEZE){const e=owner===1?2:1;frozenTurns[e]=(frozenTurns[e]||0)+1;showToast('❄ 相手を凍結！');}
+  if(owner===1)playerScore+=pts; else aiScore+=pts;
+  if(gameView==='2d')flashCell(r,c);
+
+  // Rule-based side effects
+  if(gameRule==='surround')applySurround(r,c,owner);
+  if(gameRule==='reversi')applyReversi(r,c,owner);
+}
+
+// ── Surround (囲み取り) ───────────────────────────────
+function applySurround(pr,pc,owner){
+  // Flood-fill each neutral region; if fully enclosed by owner, capture it
+  const visited=new Set();
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    if(board[r][c]!==0||visited.has(`${r},${c}`))continue;
+    const region=[];const queue=[[r,c]];let enclosed=true;
+    while(queue.length){
+      const[cr,cc]=queue.pop();
+      const key=`${cr},${cc}`;
+      if(visited.has(key))continue;
+      visited.add(key);
+      if(board[cr][cc]!==0){if(board[cr][cc]!==owner)enclosed=false;continue;}
+      region.push([cr,cc]);
+      [[cr-1,cc],[cr+1,cc],[cr,cc-1],[cr,cc+1]].forEach(([nr,nc])=>{
+        if(nr<0||nr>=GRID||nc<0||nc>=GRID){enclosed=false;return;}
+        if(!visited.has(`${nr},${nc}`))queue.push([nr,nc]);
+      });
+    }
+    if(enclosed&&region.length>0){
+      region.forEach(([rr,rc])=>{board[rr][rc]=owner;if(owner===1)playerScore++;else aiScore++;});
+      if(region.length>1)showToast(`⭕ ${region.length}マス囲み取り！`);
+    }
+  }
+}
+
+// ── Reversi (リバーシ) ────────────────────────────────
+const DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+function applyReversi(r,c,owner){
+  const enemy=owner===1?2:1;
+  let flipped=0;
+  DIRS.forEach(([dr,dc])=>{
+    const line=[];let nr=r+dr,nc=c+dc;
+    while(nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&board[nr][nc]===enemy){line.push([nr,nc]);nr+=dr;nc+=dc;}
+    if(line.length>0&&nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&board[nr][nc]===owner){
+      line.forEach(([fr,fc])=>{
+        board[fr][fc]=owner;
+        if(owner===1){playerScore++;aiScore--;}else{aiScore++;playerScore--;}
+        flipped++;
+      });
+    }
+  });
+  if(flipped>0)showToast(`🔄 ${flipped}枚ひっくり返した！`);
+}
+
+function getReversiMoves(b,owner){
+  const enemy=owner===1?2:1;
+  const moves=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    if(b[r][c]!==0)continue;
+    let valid=false;
+    DIRS.forEach(([dr,dc])=>{
+      const line=[];let nr=r+dr,nc=c+dc;
+      while(nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&b[nr][nc]===enemy){line.push([nr,nc]);nr+=dr;nc+=dc;}
+      if(line.length>0&&nr>=0&&nr<GRID&&nc>=0&&nc<GRID&&b[nr][nc]===owner)valid=true;
+    });
+    if(valid)moves.push([r,c]);
+  }
+  return moves;
+}
+
+function triggerBomb(r,c,owner){
+  const enemy=owner===1?2:1;let conv=0;
+  [[r-1,c],[r+1,c],[r,c-1],[r,c+1],[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].forEach(([nr,nc])=>{
+    if(nr<0||nr>=GRID||nc<0||nc>=GRID)return;
+    if(board[nr][nc]===enemy){board[nr][nc]=owner;special[nr][nc]=SPECIAL.NONE;if(owner===1){playerScore++;aiScore--;}else{aiScore++;playerScore--;}conv++;}
+  });
+  if(conv>0)showToast(`💣 ${conv}マス爆破！`);
+}
+
+// ═══════════════════════════════════════════════════════
+// AI TURN
+// ═══════════════════════════════════════════════════════
+function aiTurn(){
+  if(!gameActive)return;
+  if(frozenTurns[2]>0){frozenTurns[2]--;showToast('❄ AIは凍結！');setTimeout(()=>{playerTurn=true;setTurnInfo(1);if(gameView==='2d')renderBoard();},900);return;}
+  const move=getAIMove(selectedAIType);
+  if(move){
+    const[r,c]=move;const diag=isDiagonalMove(r,c,2);
+    doPlace(r,c,2,diag);consecutivePasses=0;
+  } else {
+    consecutivePasses++;
+    showToast('AIがパス');
+    if(consecutivePasses>=2){endGame();return;}
+  }
+  if(gameView==='2d')renderBoard();
+  updateUI();
+  if(checkEnd())return;
+  playerTurn=true;setTurnInfo(1);
+  if(gameView==='2d')renderBoard();
+  if(frozenTurns[1]>0){frozenTurns[1]--;showToast('❄ あなたは凍結！');setTimeout(()=>{playerTurn=false;setTurnInfo(2);if(gameView==='2d')renderBoard();setTimeout(aiTurn,700);},1000);}
+}
+
+// ═══════════════════════════════════════════════════════
+// AI LOGIC
+// ═══════════════════════════════════════════════════════
+const DEPTH_MAP={berserker:2,fortress:4,phantom:3,conqueror:6,trickster:4,shadow:4};
+
+function getAIMove(type){
+  const cands=getValidMoves(board,2,aiDiag,gameRule);
+  if(!cands.length)return null;
+  if(type==='phantom'&&Math.random()<0.3)return cands[Math.floor(Math.random()*cands.length)];
+  if(type==='shadow'){const m=cands.find(([r,c])=>cands.some(([r2,c2])=>r2===GRID-1-r&&c2===GRID-1-c));if(m&&Math.random()<0.6)return[GRID-1-m[0],GRID-1-m[1]];}
+  const depth=DEPTH_MAP[type]||3;
+  const res=minimax(board,playerScore,aiScore,depth,true,-Infinity,Infinity,type,playerDiag,aiDiag);
+  return res.move||cands[Math.floor(Math.random()*cands.length)];
+}
+
+function evaluate(b,pS,aS,type){
+  let score=(aS-pS)*10;
+  score+=(countMoves(b,2)-countMoves(b,1))*3;
+  let aF=0,pF=0;
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    if(b[r][c]===0||b[r][c]===9)continue;
+    const adj=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===0).length;
+    if(b[r][c]===2)aF+=adj;else pF+=adj;
+  }
+  score+=(aF-pF)*2;
+  if(type==='trickster'){for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){if(special[r][c]>0&&special[r][c]<9){const aA=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===2).length;const pA=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===1).length;score+=(aA-pA)*5;if(b[r][c]===2)score+=20;}}}
+  if(type==='berserker'){for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){if(b[r][c]===2)score+=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===1).length*4;}}
+  if(type==='fortress'){for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){if(b[r][c]===2)score+=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===2).length*2;}}
+  return score;
+}
+
+function minimax(b,pS,aS,depth,isAI,alpha,beta,type,pDiag,aDiag){
+  const aiMov=getValidMoves(b,2,aDiag,gameRule);
+  const plMov=getValidMoves(b,1,pDiag,gameRule);
+  if(depth===0||(aiMov.length===0&&plMov.length===0))return{score:evaluate(b,pS,aS,type),move:null};
+  if(isAI){
+    if(!aiMov.length)return minimax(b,pS,aS,depth-1,false,alpha,beta,type,pDiag,aDiag);
+    let best={score:-Infinity,move:null};
+    const ordered=orderMoves(aiMov,b,type);
+    for(const[r,c]of ordered){
+      const nb=copyBoard(b);nb[r][c]=2;
+      const sp=special[r][c];const add=sp===SPECIAL.DOUBLE?2:1;
+      const diag=isBoardDiag(b,r,c,2);const nAD=diag?Math.max(0,aDiag-1):aDiag;
+      const res=minimax(nb,pS,aS+add,depth-1,false,alpha,beta,type,pDiag,nAD);
+      if(res.score>best.score)best={score:res.score,move:[r,c]};
+      alpha=Math.max(alpha,best.score);if(beta<=alpha)break;
+    }
+    return best;
+  } else {
+    if(!plMov.length)return minimax(b,pS,aS,depth-1,true,alpha,beta,type,pDiag,aDiag);
+    let best={score:Infinity,move:null};
+    for(const[r,c]of plMov){
+      const nb=copyBoard(b);nb[r][c]=1;
+      const sp=special[r][c];const add=sp===SPECIAL.DOUBLE?2:1;
+      const diag=isBoardDiag(b,r,c,1);const nPD=diag?Math.max(0,pDiag-1):pDiag;
+      const res=minimax(nb,pS+add,aS,depth-1,true,alpha,beta,type,nPD,aDiag);
+      if(res.score<best.score)best={score:res.score,move:[r,c]};
+      beta=Math.min(beta,best.score);if(beta<=alpha)break;
+    }
+    return best;
+  }
+}
+
+function orderMoves(moves,b,type){
+  return[...moves].sort(([r1,c1],[r2,c2])=>{
+    const s=([r,c])=>{
+      let v=0;
+      const sp=special[r][c];
+      if(type==='trickster'){if(sp===SPECIAL.DOUBLE)v+=15;if(sp===SPECIAL.BOMB)v+=12;if(sp===SPECIAL.FREEZE)v+=10;if(sp===SPECIAL.DIAG)v+=8;}
+      if(type==='berserker')v+=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===1).length*3;
+      if(type==='fortress')v+=neighborsOf(r,c).filter(([nr,nc])=>b[nr][nc]===2).length*3;
+      if(type==='conqueror'&&sp>0&&sp<9)v+=8;
+      return v;
+    };
+    return s([r2,c2])-s([r1,c1]);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// MOVEMENT HELPERS
+// ═══════════════════════════════════════════════════════
+function neighborsOf(r,c){return[[r-1,c],[r+1,c],[r,c-1],[r,c+1],[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID);}
+function straightNeighbors(r,c){return[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID);}
+function isStraightAdj(r,c,owner){return straightNeighbors(r,c).some(([nr,nc])=>board[nr][nc]===owner);}
+function isDiagAdj(r,c,owner){return[[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>board[nr][nc]===owner);}
+function isDiagonalMove(r,c,owner){return!isStraightAdj(r,c,owner)&&isDiagAdj(r,c,owner);}
+function isBoardDiag(b,r,c,owner){
+  const str=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>b[nr][nc]===owner);
+  if(str)return false;
+  return[[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>b[nr][nc]===owner);
+}
+function countMoves(b,owner){return getMovesSt(b,owner).length;}
+function getMovesSt(b,owner){
+  const m=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    if(b[r][c]!==0)continue;
+    if([[r-1,c],[r+1,c],[r,c-1],[r,c+1],[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>b[nr][nc]===owner))m.push([r,c]);
+  }
+  return m;
+}
+
+function getValidMoves(b,owner,diagLeft,rule){
+  if(rule==='reversi')return getReversiMoves(b,owner);
+  const moves=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++){
+    if(b[r][c]!==0)continue;
+    const str=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>b[nr][nc]===owner);
+    if(str){moves.push([r,c]);continue;}
+    if(diagLeft===undefined||diagLeft>0){
+      const diag=[[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]].filter(([nr,nc])=>nr>=0&&nr<GRID&&nc>=0&&nc<GRID).some(([nr,nc])=>b[nr][nc]===owner);
+      if(diag)moves.push([r,c]);
+    }
+  }
+  return moves;
+}
+function copyBoard(b){return b.map(r=>[...r]);}
+
+// ═══════════════════════════════════════════════════════
+// AUTO-FILL
+// ═══════════════════════════════════════════════════════
+function autoFill(){
+  const neutrals=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++)if(board[r][c]===0)neutrals.push([r,c]);
+  if(!neutrals.length)return;
+  const d1=bfsDist(1),d2=bfsDist(2);
+  neutrals.forEach(([r,c])=>{
+    const dd1=d1[r][c],dd2=d2[r][c];
+    if(dd1===Infinity&&dd2===Infinity)return;
+    const w=dd1<=dd2?1:2;
+    board[r][c]=w;if(w===1)playerScore++;else aiScore++;
+  });
+}
+function bfsDist(owner){
+  const dist=Array.from({length:GRID},()=>Array(GRID).fill(Infinity));
+  const q=[];
+  for(let r=0;r<GRID;r++)for(let c=0;c<GRID;c++)if(board[r][c]===owner){dist[r][c]=0;q.push([r,c]);}
+  let i=0;
+  while(i<q.length){
+    const[r,c]=q[i++];
+    straightNeighbors(r,c).forEach(([nr,nc])=>{if(board[nr][nc]!==9&&dist[nr][nc]===Infinity){dist[nr][nc]=dist[r][c]+1;q.push([nr,nc]);}});
+  }
+  return dist;
+}
+
+// ═══════════════════════════════════════════════════════
+// END CHECK
+// ═══════════════════════════════════════════════════════
+function checkEnd(){
+  const pMov=getValidMoves(board,1,playerDiag,gameRule);
+  const aMov=getValidMoves(board,2,aiDiag,gameRule);
+  const neutral=board.flat().filter(v=>v===0).length;
+  if(neutral===0||(pMov.length===0&&aMov.length===0)||consecutivePasses>=2){
+    if(gameRule!=='reversi')autoFill();
+    if(gameView==='2d')renderBoard();
+    updateUI(); gameActive=false; setTimeout(showResult,600); return true;
+  }
+  if(pMov.length===0&&playerTurn&&gameMode==='ai'){
+    showToast('あなたはスキップ！');setStatus('⏭ スキップ');
+    playerTurn=false;setTurnInfo(2);
+    if(gameView==='2d')renderBoard();
+    setTimeout(aiTurn,900);return true;
+  }
+  if(aMov.length===0&&!playerTurn&&gameMode==='ai'){
+    showToast('AIはスキップ！');setStatus('⏭ AIスキップ');
+    playerTurn=true;setTurnInfo(1);
+    if(gameView==='2d')renderBoard();
+    setTimeout(()=>setStatus(''),900);return true;
+  }
+  if(gameMode==='friend'){
+    const cur=getValidMoves(board,playerTurn?1:2,playerTurn?playerDiag:aiDiag,gameRule);
+    if(!cur.length){showToast(playerTurn?'P1スキップ！':'P2スキップ！');playerTurn=!playerTurn;setTurnInfo(playerTurn?1:2);if(gameView==='2d')renderBoard();return false;}
+  }
+  return false;
+}
+
+function endGame(){
+  if(gameRule!=='reversi')autoFill();
+  if(gameView==='2d')renderBoard();
+  updateUI(); gameActive=false; setTimeout(showResult,400);
+}
+
+// ═══════════════════════════════════════════════════════
+// RESULT & UI
+// ═══════════════════════════════════════════════════════
+function showResult(){
+  showScreen('result-screen');
+  const title=document.getElementById('result-title');
+  const scoreEl=document.getElementById('result-score');
+  const pPct=Math.round(playerScore/totalCells*100);
+  const aPct=Math.round(aiScore/totalCells*100);
+  const ruleLabel={standard:'通常陣取り',surround:'囲み取り',reversi:'リバーシ'}[gameRule];
+  if(gameMode==='friend'){
+    if(playerScore>aiScore){title.textContent='P1 WIN 🎉';title.className='result-title win';}
+    else if(playerScore<aiScore){title.textContent='P2 WIN 🎉';title.className='result-title win';}
+    else{title.textContent='DRAW';title.className='result-title draw';}
+    scoreEl.innerHTML=`[${ruleLabel}]<br>P1 <span>${playerScore}マス (${pPct}%)</span><br>P2 <span>${aiScore}マス (${aPct}%)</span>`;
+  } else {
+    if(playerScore>aiScore){title.textContent='WIN 🎉';title.className='result-title win';}
+    else if(playerScore<aiScore){title.textContent='LOSE 💀';title.className='result-title lose';}
+    else{title.textContent='DRAW';title.className='result-title draw';}
+    const cfg=AI_CONFIG[selectedAIType];
+    scoreEl.innerHTML=`[${ruleLabel}]<br>あなた <span>${playerScore}マス (${pPct}%)</span><br>AI(${cfg?.icon}) <span>${aiScore}マス (${aPct}%)</span>`;
+  }
+}
+
+function updateUI(){
+  document.getElementById('p-score').textContent=playerScore;
+  document.getElementById('a-score').textContent=aiScore;
+  const pPct=playerScore/totalCells*100;
+  const aPct=aiScore/totalCells*100;
+  document.getElementById('bar-p').style.width=pPct+'%';
+  document.getElementById('bar-a').style.width=aPct+'%';
+  document.getElementById('bar-p2').style.width=aPct+'%';
+  const pd=document.getElementById('player-diag');const ad=document.getElementById('ai-diag');
+  if(pd)pd.textContent=playerDiag;if(ad)ad.textContent=aiDiag;
+  document.getElementById('diag-box-p').className='diag-box p'+(playerDiag===0?' depleted':'');
+  document.getElementById('diag-box-a').className=(gameMode==='friend'?'diag-box p2':'diag-box ai')+(aiDiag===0?' depleted':'');
+}
+
+function setTurnInfo(owner){
+  const dot=document.getElementById('turn-dot');
+  const info=document.getElementById('turn-info');
+  if(owner===1){dot.style.background='var(--player)';info.textContent=gameMode==='friend'?'P1のターン':'あなたのターン';}
+  else{dot.style.background=gameMode==='friend'?'var(--p2)':aiColor;info.textContent=gameMode==='friend'?'P2のターン':'🤖 AIのターン';}
+}
+function setStatus(msg){document.getElementById('status-bar').textContent=msg;}
+function showToast(msg,d=1400){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),d);}
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+</script>
+</body>
+</html>
